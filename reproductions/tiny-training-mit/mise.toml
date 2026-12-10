@@ -2,7 +2,9 @@
 "cargo:et-ws-server" = { version = "latest", minimum_release_age = "0" }
 node = "22"
 pixi = "0.70.0"
+python = "latest"
 rust = "stable"
+uv = "latest"
 zig = "latest"
 
 [tasks.setup]
@@ -19,6 +21,54 @@ run = "mise run build"
 description = "Run the module's headless smoke verifier"
 dir = "modules/zig-te-train1"
 run = "mise run smoke"
+
+[tasks.test]
+depends = ["test:c", "test:js", "test:python", "test:zig"]
+description = "Run the Zig, Python, JavaScript and C unit tests"
+
+[tasks."test:zig"]
+description = "Test the Zig agent with deterministic host and model doubles"
+dir = "modules/zig-te-train1"
+run = "mise run test"
+
+[tasks.coverage]
+depends = ["coverage:c", "coverage:js", "coverage:python", "coverage:zig"]
+description = "Collect language coverage; run Zig tests without collection on Windows"
+
+[tasks."coverage:zig"]
+description = "Collect Zig coverage with kcov on Linux or macOS; test only on Windows"
+dir = "modules/zig-te-train1"
+run = "mise run {% if os() == 'windows' %}test{% else %}coverage{% endif %}"
+
+[tasks."test:python"]
+run = "uv run --frozen --python python --group test python -m unittest discover -s modules/zig-te-train1/tests/python"
+
+[tasks."coverage:python"]
+run = "uv run --frozen --python python --group test python modules/zig-te-train1/tests/coverage_python.py"
+
+[tasks."test:js"]
+dir = "modules/zig-te-train1"
+run = "node --experimental-vm-modules --test tests/js/host.test.mjs tests/js/worker.test.mjs"
+
+[tasks."coverage:js"]
+dir = "../.."
+run = '''
+set -eu
+module_dir=reproductions/tiny-training-mit/modules/zig-te-train1
+node -e "const fs = require('node:fs'); fs.mkdirSync(process.argv[1], {recursive: true});
+  fs.rmSync(process.argv[1] + '/javascript.lcov', {force: true});" "$module_dir/coverage"
+node --experimental-vm-modules --test --experimental-test-coverage \
+  --test-coverage-include="$module_dir/pkg/*.js" --test-reporter=spec --test-reporter-destination=stdout \
+  --test-reporter=lcov --test-reporter-destination="$module_dir/coverage/javascript.lcov" \
+  "$module_dir/tests/js/host.test.mjs" "$module_dir/tests/js/worker.test.mjs"
+'''
+shell = "bash -c"
+
+[tasks."test:c"]
+run = "python modules/zig-te-train1/tests/run_c.py"
+
+[tasks."coverage:c"]
+run = "python modules/zig-te-train1/tests/run_c.py --coverage"
 
 [tasks.server]
 description = "Run the released edge-toolkit server with the TinyEngine training module"

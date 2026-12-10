@@ -1,0 +1,18 @@
+[project]
+name = "tiny-training-mit-tests"
+requires-python = ">=3.11"
+version = "0.1.0"
+
+[dependency-groups]
+test = ["coverage>=7.6", "pillow>=11"]
+
+[tool.coverage.run]
+data_file = "modules/zig-te-train1/coverage/.coverage"
+include = [
+  "modules/zig-te-train1/tools/compute_flash.py",
+  "modules/zig-te-train1/tools/extract_snapshot.py",
+  "modules/zig-te-train1/tools/prepare_sample_pack.py",
+]
+
+[tool.coverage.xml]
+output = "modules/zig-te-train1/coverage/python.xml"

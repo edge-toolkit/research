@@ -25,6 +25,39 @@
 [tools]
 pixi = "0.70.0"
 
+[tasks.test]
+description = "Run native Zig agent tests without generated models, datasets or a hub"
+run = "zig test -fllvm --dep agent -Mroot=tests/agent.zig -Magent=src/main.zig"
+
+[tasks.coverage]
+description = "Run native Zig agent tests under kcov (Linux or macOS)"
+run = '''
+set -eu
+coverage_host="$(uname -s)"
+case "$coverage_host" in
+  Linux|Darwin) ;;
+  *) echo "Coverage requires Linux or macOS and kcov; use mise run test on other hosts." >&2; exit 1 ;;
+esac
+mkdir -p .zig-cache/tests coverage
+rm -f coverage/cobertura.xml
+zig test -fllvm --test-no-exec -femit-bin=.zig-cache/tests/agent-tests \
+  --dep agent -Mroot=tests/agent.zig -Magent=src/main.zig
+if [ "$coverage_host" = "Darwin" ]; then
+  # Allow tracing the generated test binary; otherwise kcov reports "task_for_pid failed with 5".
+  codesign --force --sign - --entitlements tests/coverage.entitlements .zig-cache/tests/agent-tests
+fi
+coverage_exit=0
+kcov --clean --include-path="$PWD/src" "$PWD/coverage" .zig-cache/tests/agent-tests || coverage_exit=$?
+# Publish a stable report path independently of kcov's executable-hash directory.
+if [ -f coverage/agent-tests/cobertura.xml ]; then
+  cp coverage/agent-tests/cobertura.xml coverage/cobertura.xml
+else
+  echo "kcov did not produce a coverage report" >&2
+  exit 1
+fi
+exit "$coverage_exit"
+'''
+
 [tasks.pull-vendor]
 description = "Refresh TinyEngine runtime kernel sources from the pinned upstream snapshot"
 run = """

@@ -82,6 +82,19 @@ Run the headless verification with:
 mise run smoke
 ```
 
+## Tests
+
+Run the Zig, Python, JavaScript and C unit tests without generating models or starting a server
+(C tests require Clang):
+
+```bash
+mise run test
+```
+
+The tests cover the agent, preparation helpers, JavaScript host and worker, and C prototype-training bridge, with
+deterministic doubles for browser and generated-model boundaries. Use `mise run smoke` after setup for generated
+TinyEngine model integration checks.
+
 ## Run it
 
 Start the released edge-toolkit server:

@@ -490,7 +490,7 @@ export fn smoke_reset() void {
 }
 
 // ── Entry point invoked by JS ──────────────────────────────────────────────
-export fn run() i32 {
+pub export fn run() i32 {
     _ = te_init();
 
     var url_buf: [256]u8 = undefined;
