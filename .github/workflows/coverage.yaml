@@ -1,0 +1,158 @@
+---
+name: coverage
+
+"on":
+  pull_request:
+    paths:
+      - "reproductions/tiny-training-mit/**"
+      - ".github/workflows/coverage.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "reproductions/tiny-training-mit/**"
+      - ".github/workflows/coverage.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+jobs:
+  coverage:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 packages kcov; Ubuntu 24.04 does not.
+          - os: ubuntu-22.04
+            os_flag: linux
+          - os: macos-latest
+            os_flag: macos
+          - os: windows-latest
+            os_flag: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REPORT_DIR: reproductions/tiny-training-mit/modules/zig-te-train1/coverage
+    defaults:
+      run:
+        shell: bash
+        working-directory: reproductions/tiny-training-mit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5
+        with:
+          working_directory: reproductions/tiny-training-mit
+          install_args: zig python uv node
+
+      - name: Install Linux coverage collector
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y kcov clang llvm
+          echo 'LLVM_BIN=/usr/bin' >> "$GITHUB_ENV"
+
+      - name: Install macOS coverage collector
+        if: runner.os == 'macOS'
+        run: brew install kcov
+
+      - name: Configure Windows C toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Select Windows LLVM tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $llvm = Join-Path $env:ProgramFiles 'LLVM/bin'
+          foreach ($tool in 'clang', 'lld-link', 'llvm-profdata', 'llvm-cov') {
+            if (!(Test-Path "$llvm/$tool.exe")) { throw "Missing LLVM tool: $tool" }
+          }
+          "LLVM_BIN=$llvm" >> $env:GITHUB_ENV
+
+      - name: Install Python test dependencies
+        run: mise exec -- uv sync --frozen --python python --group test
+
+      - name: Test Python helpers and collect coverage
+        if: ${{ !cancelled() }}
+        run: mise run coverage:python
+
+      - name: Test JavaScript host and worker and collect coverage
+        if: ${{ !cancelled() }}
+        run: mise run coverage:js
+
+      - name: Test C bridge and collect coverage
+        if: ${{ !cancelled() }}
+        run: mise run coverage:c
+
+      - name: Test Zig agent and collect coverage
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
+        run: mise run coverage:zig
+
+      - name: Test Zig agent on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: mise run test:zig
+
+      - name: Upload coverage artifact
+        if: >-
+          ${{ !cancelled() && hashFiles(format('{0}/*.xml', env.REPORT_DIR),
+          format('{0}/*.lcov', env.REPORT_DIR)) != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: tiny-training-mit-coverage-${{ matrix.os_flag }}
+          path: |
+            ${{ env.REPORT_DIR }}/*.xml
+            ${{ env.REPORT_DIR }}/*.lcov
+
+      - name: Upload Zig coverage to Codecov
+        if: ${{ !cancelled() && hashFiles(format('{0}/cobertura.xml', env.REPORT_DIR)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.REPORT_DIR }}/cobertura.xml
+          disable_search: true
+          plugins: noop
+          flags: zig,${{ matrix.os_flag }},zig-${{ matrix.os_flag }}
+          fail_ci_if_error: true
+
+      - name: Upload Python coverage to Codecov
+        if: ${{ !cancelled() && hashFiles(format('{0}/python.xml', env.REPORT_DIR)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.REPORT_DIR }}/python.xml
+          disable_search: true
+          plugins: noop
+          flags: python,${{ matrix.os_flag }},python-${{ matrix.os_flag }}
+          fail_ci_if_error: true
+
+      - name: Upload JavaScript coverage to Codecov
+        if: ${{ !cancelled() && hashFiles(format('{0}/javascript.lcov', env.REPORT_DIR)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.REPORT_DIR }}/javascript.lcov
+          disable_search: true
+          plugins: noop
+          flags: js,${{ matrix.os_flag }},js-${{ matrix.os_flag }}
+          fail_ci_if_error: true
+
+      - name: Upload C coverage to Codecov
+        if: ${{ !cancelled() && hashFiles(format('{0}/c.lcov', env.REPORT_DIR)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.REPORT_DIR }}/c.lcov
+          disable_search: true
+          plugins: noop
+          flags: c,${{ matrix.os_flag }},c-${{ matrix.os_flag }}
+          fail_ci_if_error: true
