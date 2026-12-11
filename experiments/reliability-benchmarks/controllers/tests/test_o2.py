@@ -18,6 +18,17 @@ from et_experiments.web.controller import BenchmarkController
 
 
 @contextmanager
+def o2_environment(**settings):
+    """Isolate O2 settings while preserving system variables needed by Windows SSL."""
+    with patch.dict(os.environ):
+        for key in list(os.environ):
+            if key.startswith("BENCHMARK_O2_"):
+                del os.environ[key]
+        os.environ.update(settings)
+        yield
+
+
+@contextmanager
 def server():
     """Provide real HTTP ingestion, partial acknowledgements and redirect responses."""
     received = []
@@ -57,7 +68,7 @@ def server():
         "BENCHMARK_O2_PASSWORD": "test-only",
     }
     try:
-        with patch.dict(os.environ, environment, clear=True):
+        with o2_environment(**environment):
             yield received, responses
     finally:
         http.shutdown()
@@ -206,13 +217,13 @@ class DeliveryTests(unittest.TestCase):
                     deliver_report.assert_not_called()
 
     def test_disabled_by_default_and_configuration_rejects_unsafe_endpoints(self):
-        with patch.dict(os.environ, {}, clear=True), tempfile.TemporaryDirectory() as directory:
+        with o2_environment(), tempfile.TemporaryDirectory() as directory:
             self.assertEqual(publish_report(report(), Path(directory)), {"status": "disabled"})
             self.assertEqual(list(Path(directory).iterdir()), [])
         for url in ("ftp://host", "http://user:pass@host", "https://host?secret=1", "http://remote-host"):
             with (
                 self.subTest(url=url),
-                patch.dict(os.environ, {"BENCHMARK_O2_URL": url}, clear=True),
+                o2_environment(BENCHMARK_O2_URL=url),
                 self.assertRaises(ValueError),
             ):
                 O2Config.from_environment()

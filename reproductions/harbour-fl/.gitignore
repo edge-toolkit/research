@@ -8,6 +8,7 @@ deployment-k3s/
 deployment-secrets/
 results/
 .validation/
+coverage/
 models/pretrained/
 .env.local
 

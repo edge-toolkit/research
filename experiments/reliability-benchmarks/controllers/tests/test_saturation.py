@@ -321,9 +321,10 @@ class SaturationTests(unittest.TestCase):
                 try:
                     network_worker.probe(options)
                     break
-                except (TimeoutError, ConnectionRefusedError):
-                    if time.monotonic() >= deadline:
+                except (TimeoutError, ConnectionRefusedError, ConnectionResetError):
+                    if child.poll() is not None or time.monotonic() >= deadline:
                         raise
+                    time.sleep(0.05)
             network_worker.probe(options, remote=True)
             measured = subprocess.run(
                 [sys.executable, "-c", script, "run", json.dumps(options)],

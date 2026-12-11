@@ -133,7 +133,7 @@ class VesselRuntime(ClientRole, CoordinatorRole, TrackingMixin, ProtocolMixin):
                 if self.state.get("gpu_failed"):
                     return
                 round_number = message.get("round")
-                if not isinstance(round_number, int) or round_number < 0:
+                if type(round_number) is not int or round_number < 0:
                     return
                 if round_number in self.state["seen_rounds"]:
                     cached = self.state["responses"].get(round_number)

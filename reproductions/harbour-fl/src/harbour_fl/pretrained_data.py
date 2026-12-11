@@ -4,7 +4,7 @@ import csv
 import json
 import os
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 
@@ -30,8 +30,10 @@ def load_rows(root, manifest):
     """Load a nonempty prepared partition after verifying its manifest and referenced feature-archive hashes."""
     root = Path(root)
     info = metadata(root)
-    relative = str(Path(manifest).relative_to(root))
-    if info["files"].get(relative) != file_hash(manifest):
+    relative = Path(manifest).relative_to(root)
+    # Older Windows preparations used native separators for manifest keys.
+    expected = info["files"].get(relative.as_posix(), info["files"].get(str(PureWindowsPath(relative))))
+    if expected != file_hash(manifest):
         raise ValueError("prepared partition manifest changed")
     result = []
     with Path(manifest).open(newline="") as source:

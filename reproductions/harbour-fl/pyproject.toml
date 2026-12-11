@@ -19,6 +19,28 @@ version = "0.1.0"
 [project.optional-dependencies]
 detection = ["onnxruntime>=1.23,<2"]
 
+[tool.coverage.run]
+branch = true
+data_file = "coverage/.coverage"
+omit = [
+  "**/test_*.py",
+  ".local-*/*",
+  ".validation/*",
+  ".venv/*",
+  "coverage/*",
+  "data/*",
+  "deployment-k3s/*",
+  "deployment-secrets/*",
+  "deployment/*",
+  "models/pretrained/*",
+  "results/*",
+  "tests/*",
+]
+source = [".", "benchmarking", "benchmarking/scaling", "modules/harbour-fl-engine/pkg", "src/harbour_fl"]
+
+[tool.coverage.xml]
+output = "coverage/python.xml"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

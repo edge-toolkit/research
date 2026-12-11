@@ -161,6 +161,7 @@ class SafetyTests(unittest.TestCase):
     def test_completion_clock_uses_event_time_or_terminal_observation(self):
         observed = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
         self.assertEqual(runner.completion_time('{"kind": "completed"}', observed), observed)
+        self.assertEqual(runner.completion_time('{"kind": "completed", "at": "invalid"}', observed), observed)
         content = 'event {"kind": "completed", "at": 1000}'
         self.assertEqual(
             runner.completion_time(content, observed),
@@ -595,6 +596,69 @@ class SafetyTests(unittest.TestCase):
             patch.object(runner.time, "sleep"),
         ):
             return runner.execute(cluster, cluster.settings, snapshot(), folder, "point", 1, 1)
+
+    def test_failed_or_incomplete_training_survives_diagnostic_and_cleanup_errors(self):
+        for content, reason in (
+            ("worker initialization failed", "Coordinator failed"),
+            ('{"kind": "completed"}', "missing rounds"),
+        ):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as folder:
+                cluster = FixtureCluster()
+                cluster.logs = Mock(side_effect=[content, *[RuntimeError("logs unavailable") for _ in range(3)]])
+                cluster.cleanup = Mock(side_effect=[None, RuntimeError("delete failed")])
+                path = Path(folder) / "attempt"
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    self.execute(cluster, path)
+                report = json.loads((path / "report.json").read_text())
+                self.assertIn(reason, report["error"])
+                self.assertIn("logs unavailable", report["collection_errors"][0])
+                self.assertEqual(report["cleanup_error"], "delete failed")
+                self.assertFalse(report["cleanup_verified"])
+                self.assertEqual(cluster.cleanup.call_count, 2)
+
+    def test_successful_training_requires_cleanup_and_a_written_final_report(self):
+        def save_before_cleanup(path, value):
+            if path.name == "report.json" and "finished_at" in value:
+                raise OSError("final write failed")
+            save(path, value)
+
+        with tempfile.TemporaryDirectory() as folder:
+            cluster = FixtureCluster()
+            cluster.cleanup = Mock(side_effect=[None, RuntimeError("namespace retained")])
+            with self.assertRaisesRegex(RuntimeError, "namespace retained"):
+                self.execute(cluster, Path(folder) / "first")
+            report = json.loads((Path(folder) / "first/report.json").read_text())
+            self.assertFalse(report["cleanup_verified"])
+            self.assertEqual(report["status"], "failed")
+
+            cluster = FixtureCluster()
+            with (
+                patch.object(runner, "save", side_effect=save_before_cleanup),
+                self.assertRaisesRegex(OSError, "final write failed"),
+            ):
+                self.execute(cluster, Path(folder) / "second")
+            self.assertEqual(cluster.cleanups, 2)
+            self.assertFalse(json.loads((Path(folder) / "second/report.json").read_text())["cleanup_verified"])
+
+    def test_incomplete_or_retagged_fleet_cannot_start_measurement(self):
+        cluster = FixtureCluster()
+        pods = cluster.get("pods")
+        cluster.get = Mock(return_value=pods)
+        missing = pods["items"].pop()
+        with self.assertRaisesRegex(RuntimeError, "Not every scaling role"):
+            runner.image_check(cluster, snapshot(), 1)
+        missing["status"]["containerStatuses"][0]["imageID"] = "sha256:changed"
+        pods["items"].append(missing)
+        with self.assertRaisesRegex(RuntimeError, "image differs"):
+            runner.image_check(cluster, snapshot(), 1)
+
+    def test_dataset_must_be_backed_by_a_direct_host_mount(self):
+        spec = {"containers": [{}], "volumes": [{"name": "data", "hostPath": {"path": "/srv"}}]}
+        with self.assertRaisesRegex(RuntimeError, "dedicated hostPath"):
+            dataset_host_path("/data", spec)
+        spec["containers"][0]["volumeMounts"] = [{"name": "data", "mountPath": "/data", "subPath": "live"}]
+        with self.assertRaisesRegex(RuntimeError, "plain hostPath"):
+            dataset_host_path("/data", spec)
 
     def test_restart_on_completion_and_replacement_during_final_collection_are_rejected(self):
         for options in ({"restart": True}, {"replace_at": 3}, {"replace_at": 5}, {"replace_at": 8}):

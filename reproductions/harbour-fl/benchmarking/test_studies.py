@@ -97,6 +97,30 @@ class RecoveryFaultTests(unittest.TestCase):
         self.faults.scheduling = Mock()
         self.faults.scheduling.inject.return_value = {"status": "restored"}
 
+    def test_hub_outage_requires_one_replica_and_persistent_storage_before_scaling(self):
+        fault = {"type": "hub_outage", "target": "ws-server", "duration_seconds": 30}
+        for replicas, url, reason in (
+            (2, "s3://bucket", "exactly one"),
+            (1, "file:///scratch", "persistent checkpoint"),
+            (1, "unknown://storage", "persistence is not established"),
+        ):
+            with self.subTest(replicas=replicas, url=url):
+                container = {"env": [{"name": "STORAGE_URL", "value": url}]}
+                spec = {"replicas": replicas, "template": {"spec": {"containers": [container]}}}
+                with patch.object(
+                    self.backend, "kubectl", return_value=SimpleNamespace(stdout=json.dumps({"spec": spec}))
+                ) as call:
+                    with self.assertRaisesRegex(BenchmarkError, reason):
+                        self.faults.inject_fault(fault, "job")
+                    call.assert_called_once()
+                    self.assertIn("get", call.call_args.args)
+
+    def test_rejected_restart_cannot_change_the_restored_budget(self):
+        self.after["restart_budget"]["restarts"]["vessel-3"] = 2
+        with self.assertRaisesRegex(BenchmarkError, "budget changed"):
+            self.faults.inject_fault({"type": "restart_command_rejected", "target": "vessel-3"}, "job")
+        self.faults.scheduling.restore.assert_called_once()
+
     def test_hub_outage_restores_on_interrupt_and_scopes_namespace_before_exec(self):
         fault = {"type": "hub_outage", "target": "ws-server", "duration_seconds": 30}
         with patch("recovery_faults.time.sleep", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
@@ -189,11 +213,11 @@ class ScalingContractTests(unittest.TestCase):
             for name, text in data.items():
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
+                path.write_bytes(text.encode("utf-8"))
             (root / "preparation.json").write_text(prepared_metadata(info, data))
 
             def mounted_hash(path):
-                return file_hash(feature if str(path) == "/scaling-source/feature.npz" else path)
+                return file_hash(feature if path == root / "/scaling-source/feature.npz" else path)
 
             with patch("harbour_fl.pretrained_data.file_hash", side_effect=mounted_hash):
                 loaded = load_rows(root, root / manifest)

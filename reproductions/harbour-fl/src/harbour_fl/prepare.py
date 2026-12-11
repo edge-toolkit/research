@@ -107,7 +107,7 @@ def encode(document, output, assets, device, seed=17):
         ],
     )
     paths.append(path)
-    hashes.update({str(path.relative_to(output)): file_hash(path) for path in paths})
+    hashes.update({path.relative_to(output).as_posix(): file_hash(path) for path in paths})
     result = {
         "input": identity,
         "labels": document["labels"],

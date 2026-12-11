@@ -55,9 +55,9 @@ def prepare_assets(root, source=None):
             if name.startswith("efficientat/"):
                 if file_hash(temporary) != item["upstream_sha256"]:
                     raise ValueError(f"upstream source hash mismatch: {name}")
-                content = temporary.read_text().replace("from models.mn.", "from .")
+                content = temporary.read_text(encoding="utf-8").replace("from models.mn.", "from .")
                 content = content.replace("from helpers.utils import NAME_TO_WIDTH", "from .width import NAME_TO_WIDTH")
-                temporary.write_text(content)
+                temporary.write_bytes(content.encode("utf-8"))
         else:
             content = (
                 ""
@@ -67,7 +67,7 @@ def prepare_assets(root, source=None):
                     '        raise ValueError("Only MN10 is supported")\n    return 1.0\n'
                 )
             )
-            temporary.write_text(content)
+            temporary.write_bytes(content.encode("utf-8"))
         if file_hash(temporary) != item["sha256"]:
             temporary.unlink()
             raise ValueError(f"pretrained artifact hash mismatch: {name}")

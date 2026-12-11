@@ -354,6 +354,7 @@ class CoordinatorRole:
             if (
                 message.get("type") != UPDATE_TYPE
                 or message.get("job_id") != job_id
+                or type(message.get("round")) is not int
                 or message.get("round") != round_number
                 or (client_id not in clients)
             ):
