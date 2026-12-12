@@ -73,3 +73,34 @@ run = "mise run ws-server ::: split-learning-server"
 description = "Run the upstream web app on http://localhost:5173"
 dir = "upstream/apps/web"
 run = "pnpm run dev"
+
+[tasks.test]
+depends = ["test:python"]
+description = "Test the split-learning server with synthetic data and in-memory storage"
+
+[tasks."test:python"]
+depends = ["setup:submodule"]
+run = """
+uv run --frozen --python python --group test python -m unittest discover \
+  -s modules/split-learning-server/tests
+"""
+
+[tasks."test:python".env]
+HF_DATASETS_OFFLINE = "1"
+HF_HUB_OFFLINE = "1"
+PYTHONUTF8 = "1"
+UV_PROJECT_ENVIRONMENT = "{{ config_root }}/coverage/.venv"
+
+[tasks.coverage]
+depends = ["coverage:python"]
+description = "Collect coverage for the split-learning server adapter"
+
+[tasks."coverage:python"]
+depends = ["setup:submodule"]
+run = "uv run --frozen --python python --group test python tests/coverage_python.py"
+
+[tasks."coverage:python".env]
+HF_DATASETS_OFFLINE = "1"
+HF_HUB_OFFLINE = "1"
+PYTHONUTF8 = "1"
+UV_PROJECT_ENVIRONMENT = "{{ config_root }}/coverage/.venv"

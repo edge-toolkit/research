@@ -83,3 +83,16 @@ OpenObserve's UI is at <http://localhost:5080/>.
   disconnects, so here it is saved when the agent shuts down.
 - The browser's URL has to be entered by hand. Upstream's headless Playwright run (`pnpm run train`) has no way to
   set it, so it can't be pointed at the hub yet.
+
+## Checks
+
+On macOS, running tests and collecting coverage requires macOS 14 or later and a native Apple silicon (ARM64) Python
+interpreter. The pinned PyTorch and torchvision releases do not provide compatible wheels for Intel Macs.
+
+```bash
+mise run test
+```
+
+The server tests use the pinned upstream model and protocol, synthetic images and in-memory storage. They run on
+the CPU without downloading MNIST or starting a hub. The first run checks out the upstream submodule and installs
+an isolated test environment.

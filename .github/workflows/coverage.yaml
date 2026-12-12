@@ -6,6 +6,8 @@ name: coverage
     paths:
       - "reproductions/tiny-training-mit/**"
       - "reproductions/harbour-fl/**"
+      - "reproductions/split-learning-mit/**"
+      - ".gitmodules"
       - "experiments/reliability-benchmarks/controllers/**"
       - "experiments/reliability-benchmarks/examples/**"
       - ".github/workflows/coverage.yaml"
@@ -16,6 +18,8 @@ name: coverage
     paths:
       - "reproductions/tiny-training-mit/**"
       - "reproductions/harbour-fl/**"
+      - "reproductions/split-learning-mit/**"
+      - ".gitmodules"
       - "experiments/reliability-benchmarks/controllers/**"
       - "experiments/reliability-benchmarks/examples/**"
       - ".github/workflows/coverage.yaml"
@@ -30,11 +34,16 @@ concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
+env:
+  HARBOUR_REPORTS: reproductions/harbour-fl/coverage
+  SPLIT_REPORTS: reproductions/split-learning-mit/coverage
+  TINY_REPORTS: reproductions/tiny-training-mit/modules/zig-te-train1/coverage
+
 jobs:
   coverage:
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &coverage-platforms
         include:
           # Ubuntu 22.04 packages kcov; Ubuntu 24.04 does not.
           - os: ubuntu-22.04
@@ -45,12 +54,6 @@ jobs:
             os_flag: windows
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      HARBOUR_REPORTS: reproductions/harbour-fl/coverage
-      TINY_REPORTS: reproductions/tiny-training-mit/modules/zig-te-train1/coverage
     defaults:
       run:
         shell: bash
@@ -134,6 +137,116 @@ jobs:
             ${{ env.TINY_REPORTS }}/*.xml
             ${{ env.TINY_REPORTS }}/*.lcov
 
+      - name: Install Harbour-FL tools
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        run: mise install python uv node
+
+      - name: Install Harbour-FL test dependencies
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/reproductions/harbour-fl/coverage/.venv
+        run: mise exec -- uv sync --frozen --project tests --python python --group test
+
+      - name: Collect Harbour-FL Python coverage
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        env:
+          HARBOUR_FL_DEVICE: cpu
+          HARBOUR_FL_DETECTOR_ENABLED: "false"
+          HARBOUR_FL_READINESS_FILE: ""
+          PYTHONUTF8: "1"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: mise run coverage:python
+
+      - name: Collect Harbour-FL JavaScript coverage
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        run: mise run coverage:js
+
+      - name: Upload Harbour-FL coverage artifacts
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/*.xml', env.HARBOUR_REPORTS),
+          format('{0}/*.lcov', env.HARBOUR_REPORTS)) != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: harbour-fl-coverage-${{ matrix.os_flag }}
+          path: |
+            ${{ env.HARBOUR_REPORTS }}/*.xml
+            ${{ env.HARBOUR_REPORTS }}/*.lcov
+
+      - name: Install Split Learning tools
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/split-learning-mit
+        run: mise install python uv
+
+      - name: Install Split Learning test dependencies
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/split-learning-mit
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/reproductions/split-learning-mit/coverage/.venv
+        run: mise exec -- uv sync --frozen --python python --group test
+
+      - name: Collect Split Learning Python coverage
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/split-learning-mit
+        env:
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: mise run coverage:python
+
+      - name: Upload Split Learning coverage artifact
+        if: ${{ !cancelled() && hashFiles(format('{0}/python.xml', env.SPLIT_REPORTS)) != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: split-learning-mit-coverage-${{ matrix.os_flag }}
+          path: ${{ env.SPLIT_REPORTS }}/python.xml
+
+  # Only the publisher can request an OIDC token. Keep test code and dependency installation in coverage.
+  publish:
+    needs: coverage
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix: *coverage-platforms
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # An exact pattern allows zero matches when setup failed before a report was produced.
+      - name: Download Tiny Training coverage
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: tiny-training-mit-coverage-${{ matrix.os_flag }}
+          merge-multiple: true
+          path: ${{ env.TINY_REPORTS }}
+
+      - name: Download Harbour-FL coverage
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: harbour-fl-coverage-${{ matrix.os_flag }}
+          merge-multiple: true
+          path: ${{ env.HARBOUR_REPORTS }}
+
+      - name: Download Split Learning coverage
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: split-learning-mit-coverage-${{ matrix.os_flag }}
+          merge-multiple: true
+          path: ${{ env.SPLIT_REPORTS }}
+
       - name: Upload Zig coverage to Codecov
         if: >-
           ${{ !cancelled() &&
@@ -186,47 +299,6 @@ jobs:
           flags: tiny-training-mit,c,${{ matrix.os_flag }},c-${{ matrix.os_flag }}
           fail_ci_if_error: true
 
-      - name: Install Harbour-FL tools
-        if: ${{ !cancelled() }}
-        working-directory: reproductions/harbour-fl
-        run: mise install python uv node
-
-      - name: Install Harbour-FL test dependencies
-        if: ${{ !cancelled() }}
-        working-directory: reproductions/harbour-fl
-        env:
-          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/reproductions/harbour-fl/coverage/.venv
-        run: mise exec -- uv sync --frozen --project tests --python python --group test
-
-      - name: Collect Harbour-FL Python coverage
-        if: ${{ !cancelled() }}
-        working-directory: reproductions/harbour-fl
-        env:
-          HARBOUR_FL_DEVICE: cpu
-          HARBOUR_FL_DETECTOR_ENABLED: "false"
-          HARBOUR_FL_READINESS_FILE: ""
-          PYTHONUTF8: "1"
-          OMP_NUM_THREADS: "2"
-          MKL_NUM_THREADS: "2"
-        run: mise run coverage:python
-
-      - name: Collect Harbour-FL JavaScript coverage
-        if: ${{ !cancelled() }}
-        working-directory: reproductions/harbour-fl
-        run: mise run coverage:js
-
-      - name: Upload Harbour-FL coverage artifacts
-        if: >-
-          ${{ !cancelled() &&
-          hashFiles(format('{0}/*.xml', env.HARBOUR_REPORTS),
-          format('{0}/*.lcov', env.HARBOUR_REPORTS)) != '' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: harbour-fl-coverage-${{ matrix.os_flag }}
-          path: |
-            ${{ env.HARBOUR_REPORTS }}/*.xml
-            ${{ env.HARBOUR_REPORTS }}/*.lcov
-
       - name: Upload Harbour-FL Python coverage to Codecov
         if: >-
           ${{ !cancelled() &&
@@ -251,4 +323,17 @@ jobs:
           disable_search: true
           plugins: noop
           flags: harbour-fl,harbour-fl-js,js,${{ matrix.os_flag }},harbour-fl-js-${{ matrix.os_flag }}
+          fail_ci_if_error: true
+
+      - name: Upload Split Learning Python coverage to Codecov
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/python.xml', env.SPLIT_REPORTS)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.SPLIT_REPORTS }}/python.xml
+          disable_search: true
+          plugins: noop
+          flags: split-learning-mit,python,${{ matrix.os_flag }},python-${{ matrix.os_flag }}
           fail_ci_if_error: true
