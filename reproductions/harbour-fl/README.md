@@ -4,6 +4,8 @@ Harbour-FL is a research project built on Edge Toolkit. It demonstrates multimod
 vessel dataset with three logical vessel clients, a coordinator, MLflow experiment tracking, and operator-side
 reliability benchmarks.
 
+The [demo](#demo) provides a single-machine configuration for running and monitoring ten federated learning rounds.
+
 Potential applications include classifying commercial and fishing vessels alongside recreational boats for harbour
 traffic monitoring, coastal observation and fishing-fleet studies. The federated approach could support learning
 across monitoring sites while keeping recordings local, and the noise and missing-input experiments explore
@@ -51,14 +53,33 @@ references, setup instructions and tests; experimental results are generated sep
 
 Generated deployments, virtual environments, datasets, and results are intentionally ignored.
 
-## Temporary local Core release
+## Demo
 
-The current setup uses a temporary local Core release bundle. Configure its location and a compatible prepared
-dataset in an ignored `.env.local`:
+Three clients and a coordinator run ten federated learning rounds on one machine. A single browser window displays
+training progress, accuracy and confusion matrices for all four agents. The demo builds a pinned Core revision and
+downloads the prepared Croatia dataset by default.
+
+Review the [demo prerequisites](demo/README.md#prerequisites), then run these commands from `reproductions/harbour-fl`.
+
+```bash
+mise install
+mise run demo
+```
+
+Open [the dashboard](https://localhost:8443/) and select **Start training** once all four agents connect.
+See the [demo guide](demo/README.md) for dataset configuration, dashboard controls and build details.
+
+## Core release requirements for deployment and benchmarking
+
+The local mise and k3d deployment workflows require a compatible Core release bundle. The [demo](#demo) retrieves and
+builds its own pinned Core revision and does not require this bundle.
+
+Set `EDGE_TOOLKIT_RELEASE_DIR` in an ignored `.env.local` to point to the release bundle.
+Optionally set `HARBOUR_FL_SOURCE_DATA` to use your own prepared features.
 
 ```dotenv
 EDGE_TOOLKIT_RELEASE_DIR=/absolute/path/to/core-release
-HARBOUR_FL_SOURCE_DATA=/absolute/path/to/prepared-dataset
+# HARBOUR_FL_SOURCE_DATA=/absolute/path/to/prepared-dataset
 ```
 
 The release must provide these matching runtime artifacts:

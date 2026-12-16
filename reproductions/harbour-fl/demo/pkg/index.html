@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Harbour-FL · Live training</title>
+    <link rel="stylesheet" href="demo.css">
+    <script type="module" src="demo.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Harbour-FL</h1>
+      <span class="subtitle">
+        <b id="runNumber">Run 1</b> &nbsp; / &nbsp; Croatia &nbsp; / &nbsp; 3 clients · FedAvg · 10 rounds
+      </span>
+      <span id="summary" role="status">Connecting…</span>
+      <button id="explore" hidden>Explore results</button>
+      <button id="export" hidden>Save results</button>
+      <button id="again" hidden>Run again</button>
+      <button id="start" disabled>Start training</button>
+    </header>
+    <main aria-label="Federated training agents"></main>
+    <dialog aria-labelledby="title">
+      <div class="titlebar">
+        <h2 id="title">Round analysis</h2>
+        <button id="close" aria-label="Close round analysis" autofocus>×</button>
+      </div>
+      <div id="agents" role="group" aria-label="Agent"></div>
+      <div id="rounds" role="group" aria-label="Select round"></div>
+      <div class="analysis">
+        <div>
+          <div class="plotTitle">
+            <h3>Accuracy</h3>
+            <span id="focusRound"></span>
+          </div>
+          <div id="legend"></div>
+          <div id="plot"></div>
+          <div id="stats" aria-live="polite"></div>
+        </div>
+        <div>
+          <div class="plotTitle">
+            <h3>Confusion matrix</h3>
+            <div id="units" role="group" aria-label="Matrix units">
+              <button aria-pressed="true">Counts</button>
+              <button aria-pressed="false">Row %</button>
+            </div>
+          </div>
+          <div id="heatmap"></div>
+          <div id="outcomes"></div>
+        </div>
+      </div>
+      <div class="foot">
+        <span>Use ← and → to change rounds. Esc returns to the dashboard.</span>
+        <button id="apply">Show round on all panels</button>
+      </div>
+    </dialog>
+    <template id="panel">
+      <section>
+        <div class="heading">
+          <h2></h2>
+          <span class="state">Connecting</span>
+          <button class="toggle" aria-pressed="false">Activity</button>
+        </div>
+        <div class="identity">Browser agent ID <code>—</code></div>
+        <div class="metrics">
+          <span class="phase">Waiting for worker</span>
+          <span class="round">0 / 10</span>
+        </div>
+        <progress max="10" value="0" aria-label="Current round"></progress>
+        <div class="results" tabindex="0">
+          <div class="toolbar">
+            <button class="back" aria-label="Previous round" disabled>‹</button>
+            <b class="selected">No results yet</b>
+            <button class="next" aria-label="Next round" disabled>›</button>
+            <button class="latest" disabled>Latest</button>
+            <span class="timing"></span>
+            <button class="inspect" disabled>Explore ↗</button>
+          </div>
+          <div class="details">
+            <div>
+              <div class="scores"></div>
+              <div class="trend"></div>
+            </div>
+            <div class="matrix"></div>
+          </div>
+        </div>
+        <ol role="log" tabindex="0" hidden></ol>
+      </section>
+    </template>
+  </body>
+</html>

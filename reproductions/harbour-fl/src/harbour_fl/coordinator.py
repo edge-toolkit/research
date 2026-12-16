@@ -230,6 +230,8 @@ class CoordinatorRole:
                 self._emit_mlflow(
                     "artifacts", f"{job_id}:confusion:{round_number}", job_id, artifacts=confusion_artifacts
                 )
+                if _bool_env("HARBOUR_FL_DEMO_RESULTS"):
+                    self._record_demo_round(round_number, metrics, labels, confusion_matrix)
                 self._send_coordinator_status("round-completed", round=round_number, metrics=metrics)
                 _logger.info("coordinator completed round %d: %s", round_number, metrics)
             if start_round >= rounds:

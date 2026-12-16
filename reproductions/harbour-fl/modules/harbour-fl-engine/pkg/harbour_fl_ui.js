@@ -6,12 +6,17 @@ export function createHarbourFlUi(config) {
   let running = false;
   let firstLine = true;
   let startAcknowledged = false;
+  let startRequested = false;
   let statusReceived = false;
   let retryTimer = null;
   const seenEvents = new Set();
-  const jobId = globalThis.__HARBOUR_FL_JOB_ID || "harbour-fl-demo";
+  let jobId = config.jobId || globalThis.__HARBOUR_FL_JOB_ID || "harbour-fl-demo";
 
   function appendOutput(message) {
+    if (config.onLog) {
+      config.onLog(message);
+      return;
+    }
     const output = document.getElementById("module-output");
     if (!output) return;
     const line = `[${config.label}] ${message}`;
@@ -63,6 +68,7 @@ export function createHarbourFlUi(config) {
   function showClientStatus(message) {
     if (message.client_id !== config.clientId) return;
     statusReceived = true;
+    config.onStatus?.(message);
     if (message.status === "dataset-loaded") {
       appendOutput(
         `native client ready: ${message.train_samples ?? "?"} training and ` +
@@ -86,6 +92,7 @@ export function createHarbourFlUi(config) {
 
   function showCoordinatorStatus(message) {
     statusReceived = true;
+    config.onStatus?.(message);
     const received = message.received_clients ?? [];
     if (message.status === "waiting-for-start") {
       appendOutput(`native coordinator ready; expecting ${message.expected_clients ?? 3} clients`);
@@ -116,7 +123,19 @@ export function createHarbourFlUi(config) {
   }
 
   function showMessage(message) {
-    if (!message || typeof message !== "object" || message.job_id !== jobId) return;
+    if (!message || typeof message !== "object") return;
+    if (config.currentJob && jobId !== message.job_id) {
+      const current = config.currentJob(message);
+      if (current && current !== jobId) {
+        jobId = current;
+        seenEvents.clear();
+        startRequested = false;
+        startAcknowledged = false;
+        statusReceived = false;
+        retryTimer ??= setInterval(sendCommands, 2000);
+      }
+    }
+    if (message.job_id !== jobId) return;
     const key = eventKey(message);
     if (key && seenEvents.has(key)) return;
     if (key) seenEvents.add(key);
@@ -183,7 +202,7 @@ export function createHarbourFlUi(config) {
         }),
       );
     }
-    if (config.role === "coordinator" && !startAcknowledged) {
+    if (startRequested && !startAcknowledged) {
       client.send(
         JSON.stringify({
           type: "harbour-fl-command",
@@ -193,7 +212,7 @@ export function createHarbourFlUi(config) {
         }),
       );
     }
-    if (statusReceived && (config.role !== "coordinator" || startAcknowledged)) {
+    if (statusReceived && (!startRequested || startAcknowledged)) {
       clearInterval(retryTimer);
       retryTimer = null;
     }
@@ -209,6 +228,7 @@ export function createHarbourFlUi(config) {
     if (running) return;
     firstLine = true;
     startAcknowledged = false;
+    startRequested = config.role === "coordinator" && !config.manualStart;
     statusReceived = false;
     seenEvents.clear();
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -218,22 +238,48 @@ export function createHarbourFlUi(config) {
     // view needs a separate ephemeral identity so it cannot steal that session.
     wsConfig.use_retained_agent_id = false;
     client = new wasmAgent.WsClient(wsConfig);
-    client.set_on_message((frame) => showMessage(parsePayload(frame)));
+    const connection = client;
+    client.set_on_message((frame) => {
+      if (connection !== client) return;
+      const message = parsePayload(frame);
+      if (message?.type === "et-connect-ack") config.onConnection?.("connected", message.agent_id);
+      showMessage(message);
+    });
     client.set_on_state_change((state) => {
+      if (connection !== client) return;
+      if (state !== "connected") config.onConnection?.(state);
       if (state === "connected") appendOutput("browser connected to the Edge Toolkit hub");
       if (state === "reconnecting") appendOutput("hub connection lost; reconnecting");
     });
-    client.connect();
     running = true;
     try {
+      client.connect();
       await waitForConnection();
-      appendOutput(config.role === "coordinator" ? "requesting FL start" : "requesting native client status");
+      config.onConnection?.("connected", client.get_agent_id());
+      appendOutput(startRequested ? "requesting FL start" : "requesting native worker status");
       retryTimer = setInterval(sendCommands, 2000);
       sendCommands();
     } catch (error) {
       stop();
       throw error;
     }
+  }
+
+  function startTraining() {
+    if (!running || config.role !== "coordinator" || startRequested) return;
+    startRequested = true;
+    retryTimer ??= setInterval(sendCommands, 2000);
+    sendCommands();
+  }
+
+  function runAgain() {
+    if (!config.currentJob || config.role !== "coordinator" || client?.get_state() !== "connected") return;
+    client.send(JSON.stringify({
+      type: "harbour-fl-command",
+      schema_version: 1,
+      action: "run-again",
+      job_id: jobId,
+    }));
   }
 
   function stop() {
@@ -245,5 +291,5 @@ export function createHarbourFlUi(config) {
     appendOutput("browser view stopped");
   }
 
-  return { init, run, stop, isRunning: () => running };
+  return { init, run, stop, startTraining, runAgain, isRunning: () => running };
 }

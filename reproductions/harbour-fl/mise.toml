@@ -44,16 +44,8 @@ description = "Download and verify pinned AudioSet and ImageNet pretrained encod
 run = ".venv/bin/python -m harbour_fl.pretrained_assets"
 
 [tasks."setup:data"]
-description = "Link a prepared Croatia dataset into the project-local ignored data directory"
-run = """
-if [ -z "${HARBOUR_FL_SOURCE_DATA:-}" ]; then
-  echo "Set HARBOUR_FL_SOURCE_DATA to the prepared dataset directory" >&2
-  exit 1
-fi
-/bin/mkdir -p data
-/bin/ln -sfn "$HARBOUR_FL_SOURCE_DATA" data/prepared
-"""
-shell = "/bin/sh -o errexit -c"
+description = "Select local features or download and verify the pinned Croatia dataset"
+run = "python demo/dataset.py"
 
 [tasks."setup:mlflow-bridge"]
 description = "Validate and stage the matching local Core release, including the recovery SDK"
@@ -98,6 +90,30 @@ run = """
   --backend-store-uri sqlite:///results/mlflow.db --artifacts-destination results/mlflow-artifacts
 """
 shell = "/bin/sh -o errexit -c"
+
+[tasks."demo:core"]
+description = "Fetch and verify the pinned Core checkout for the demo"
+run = "python -m demo.build core"
+
+[tasks."demo:python"]
+depends = ["demo:core"]
+description = "Install CPU training and pinned Core SDK dependencies in the demo environment"
+run = "python -m demo.build python"
+
+[tasks."demo:tools"]
+depends = ["demo:core"]
+description = "Prepare Rust stable, the browser target and Core's matching wasm-bindgen CLI"
+run = "python -m demo.build tools"
+
+[tasks."demo:build"]
+depends = ["demo:python", "demo:tools"]
+description = "Build the pinned Core hub, native Python runner and browser agent"
+run = "python -m demo.build"
+
+[tasks.demo]
+depends = ["demo:build"]
+description = "Build and run ten federated rounds with four browser views on one page"
+run = "python -m demo.run"
 
 [tasks.server]
 description = "Run the generated Edge Toolkit Harbour-FL scenario"

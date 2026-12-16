@@ -39,10 +39,15 @@ class ProtocolMixin:
         if message.get("action") == "status":
             self._handle_status_request(message)
             return
-        if message.get("action") != "start":
-            return
         job_id = os.environ.get("HARBOUR_FL_JOB_ID", "harbour-fl-demo")
         if message.get("job_id") != job_id:
+            return
+        if message.get("action") == "run-again":
+            marker = os.environ.get("HARBOUR_FL_DEMO_RESTART")
+            if marker and self.state["completed"]:
+                Path(marker).touch()
+            return
+        if message.get("action") != "start":
             return
         with self.state["start_lock"]:
             if self.state["started"]:
@@ -62,7 +67,10 @@ class ProtocolMixin:
         """Replay current role status to a browser that connected after startup."""
         if message.get("action") != "status":
             return
-        if message.get("job_id") != os.environ.get("HARBOUR_FL_JOB_ID", "harbour-fl-demo"):
+        # A newly opened dashboard only knows the group until the first status reply.
+        group = os.environ.get("HARBOUR_FL_DEMO_GROUP")
+        job_id = os.environ.get("HARBOUR_FL_JOB_ID", "harbour-fl-demo")
+        if message.get("job_id") != job_id and (not group or message.get("job_id") != group):
             return
         if self.state["role"] == "client":
             if message.get("client_id") != self.state["client_id"]:
@@ -75,6 +83,15 @@ class ProtocolMixin:
         if status:
             self._send_json(status)
 
+    def _record_demo_round(self, number, metrics, labels, matrix):
+        """Keep the demo's aggregate evaluations available to a browser connecting mid-run."""
+        self.state.setdefault("demo_rounds", {})[number] = {
+            "round": number,
+            "metrics": metrics,
+            "labels": labels,
+            "matrix": matrix,
+        }
+
     def _send_client_status(self, status: str, **fields) -> None:
         self._event("client-status", status=status, **fields)
         value = {
@@ -85,6 +102,8 @@ class ProtocolMixin:
             "status": status,
             **fields,
         }
+        if "demo_rounds" in self.state:
+            value["results"] = list(self.state["demo_rounds"].values())
         self.state["client_status"] = value
         self._send_json(value)
 
@@ -97,6 +116,8 @@ class ProtocolMixin:
             "status": status,
             **fields,
         }
+        if "demo_rounds" in self.state:
+            value["results"] = list(self.state["demo_rounds"].values())
         self.state["coordinator_status"] = value
         self._send_json(value)
 

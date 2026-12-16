@@ -60,8 +60,8 @@ it does not download weights. Weight binaries and downloaded upstream source are
 
 ## Use a prepared dataset
 
-Supply a compatible prepared directory through `HARBOUR_FL_SOURCE_DATA` in `.env.local`, then run `mise run setup`
-as described in the [README](README.md). No prepared dataset is distributed in this repository.
+Run `mise run setup:data` for the public clean features or supply a compatible directory through
+`HARBOUR_FL_SOURCE_DATA` in `.env.local` before running setup as described in the [README](README.md).
 
 The directory must contain `preparation.json`, `feature_manifest.csv`, `class_summary.csv`, feature archives and
 the three client partitions under `clients/`. Features contain the frozen encoders' 960-dimensional outputs for

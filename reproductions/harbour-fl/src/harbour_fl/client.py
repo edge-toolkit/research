@@ -159,5 +159,7 @@ class ClientRole:
         self.state["responses"][message["round"]] = response
         self._event("contribution-ready", progress=message["round"] + 1)
         self._send_json(response)
+        if _bool_env("HARBOUR_FL_DEMO_RESULTS"):
+            self._record_demo_round(message["round"], metrics, labels, validation["confusion_matrix"])
         self._send_client_status("waiting", round=message["round"], samples=len(train_rows), metrics=metrics)
         _logger.info("%s completed round %d: %s", self.state["client_id"], message["round"], metrics)
