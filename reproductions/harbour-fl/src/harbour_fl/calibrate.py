@@ -32,7 +32,7 @@ def inventory(root, labels, limit=0, evaluation_limit=0):
             with path.open(newline="") as source:
                 declared = sum(1 for _ in csv.DictReader(source))
             partitions[split] = selected
-            manifests[str(path.relative_to(root))] = {
+            manifests[path.relative_to(root).as_posix()] = {
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "usable_samples": len(rows),
                 "manifest_samples": declared,

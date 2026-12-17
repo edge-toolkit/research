@@ -21,6 +21,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 
 
 class DeploymentTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "The deployment's MLflow task requires a POSIX shell")
     def test_mlflow_task_creates_results_before_starting_the_server(self):
         """Start from an empty directory and retain the configured database and artifact paths."""
         task = tomllib.loads((PROJECT / "mise.toml").read_text())["tasks"]["mlflow"]["run"]
@@ -124,7 +125,8 @@ class DeploymentTests(unittest.TestCase):
             stable = root / "deployment-secrets" / "secrets.env"
             for path in (first, second, stable):
                 self.assertEqual(path.read_bytes(), original)
-                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                if os.name == "posix":
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_invalid_credentials_are_rejected_without_overwriting_generated_file(self):
         with tempfile.TemporaryDirectory() as directory:

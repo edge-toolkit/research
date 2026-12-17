@@ -267,4 +267,11 @@ benchmark changes do not require rebuilding images. Restart the benchmark UI aft
 mise run test
 ```
 
+Unit tests use fixture data and communication doubles. Scaling tests run on Linux and macOS because they use POSIX
+file locks. The existing Core SDK integration and crash/resume tests require the prepared application environment:
+
+```bash
+mise run test:integration
+```
+
 Repository-wide formatting and static checks run from the research repository root with `mise run check`.

@@ -35,6 +35,41 @@ class DeviceTests(unittest.TestCase):
         fake.backends.mps.is_available.return_value = True
         self.assertEqual(devices.select_device(fake, "auto"), "mps")
 
+        with self.assertRaisesRegex(ValueError, "HARBOUR_FL_DEVICE"):
+            devices.select_device(fake, "unknown")
+
+    def test_only_the_selected_accelerator_is_synchronized(self):
+        fake = Mock()
+        devices.synchronize(fake, torch.device("cpu"))
+        fake.cuda.synchronize.assert_not_called()
+        fake.mps.synchronize.assert_not_called()
+        cuda = torch.device("cuda:1")
+        devices.synchronize(fake, cuda)
+        fake.cuda.synchronize.assert_called_once_with(cuda)
+        fake.mps.synchronize.assert_not_called()
+        devices.synchronize(fake, torch.device("mps"))
+        fake.mps.synchronize.assert_called_once_with()
+        fake.cuda.synchronize.assert_called_once_with(cuda)
+
+    def test_device_advertisement_and_invalid_fault_do_not_create_a_receipt(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(devices, "GPU_FAULT_ROOT", Path(directory)),
+            patch.dict(os.environ, ET_BENCHMARK_GPU_FAULTS="1", HARBOUR_FL_JOB_ID="job"),
+        ):
+            device = torch.device("cuda")
+            devices.publish_gpu_state(device)
+            self.assertEqual(
+                json.loads(Path(directory, "state.json").read_text()),
+                {"schema_version": 1, "job_id": "job", "device": "cuda"},
+            )
+            request = Path(directory, "request.json")
+            request.write_text(json.dumps({"schema_version": 1, "job_id": "job", "request_id": 1}))
+            with self.assertRaisesRegex(ValueError, "invalid GPU fault request"):
+                devices.check_gpu_fault(device, torch)
+            self.assertTrue(request.exists())
+            self.assertFalse(Path(directory, "receipt.json").exists())
+
     def test_cpu_training_evaluation_and_checkpoint_roundtrip(self):
         self.exercise_device("cpu")
 

@@ -15,6 +15,11 @@ from et_experiments.contracts import WorkloadConfig
 from et_experiments.utils import BenchmarkError
 
 
+def fault_script(directory):
+    """Quote the temporary path as a Python literal, including Windows backslashes."""
+    return GPU_FAULT_SCRIPT.replace("'/tmp/et-benchmark-gpu'", repr(directory))
+
+
 class GPUFaultTests(unittest.TestCase):
     def setUp(self):
         self.backend = Mock(namespace="example")
@@ -69,7 +74,7 @@ class GPUFaultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "state.json").write_text(json.dumps({"schema_version": 1, "job_id": "job", "device": "cpu"}))
-            script = GPU_FAULT_SCRIPT.replace("/tmp/et-benchmark-gpu", directory)
+            script = fault_script(directory)
             result = subprocess.run(
                 [sys.executable, "-c", script, "job", "runtime_error", "0"],
                 capture_output=True,
@@ -85,7 +90,7 @@ class GPUFaultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "state.json").write_text(json.dumps({"schema_version": 1, "job_id": "job", "device": "cuda"}))
-            script = GPU_FAULT_SCRIPT.replace("/tmp/et-benchmark-gpu", directory)
+            script = fault_script(directory)
             result = subprocess.run(
                 [sys.executable, "-c", script, "job", "runtime_error", "0"],
                 capture_output=True,
@@ -101,7 +106,7 @@ class GPUFaultTests(unittest.TestCase):
             root = Path(directory)
             (root / "state.json").write_text(json.dumps({"schema_version": 1, "job_id": "job", "device": "mps"}))
             (root / "receipt.json").write_text(json.dumps({"request_id": "old", "status": "injected"}))
-            script = GPU_FAULT_SCRIPT.replace("/tmp/et-benchmark-gpu", directory)
+            script = fault_script(directory)
             with subprocess.Popen(
                 [sys.executable, "-c", script, "job", "runtime_error", "3"],
                 stdout=subprocess.PIPE,

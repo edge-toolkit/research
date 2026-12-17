@@ -5,12 +5,22 @@ name: coverage
   pull_request:
     paths:
       - "reproductions/tiny-training-mit/**"
+      - "reproductions/harbour-fl/**"
+      - "experiments/reliability-benchmarks/controllers/**"
+      - "experiments/reliability-benchmarks/examples/**"
       - ".github/workflows/coverage.yaml"
+      - "mise.toml"
+      - "mise.lock"
   push:
     branches: [main]
     paths:
       - "reproductions/tiny-training-mit/**"
+      - "reproductions/harbour-fl/**"
+      - "experiments/reliability-benchmarks/controllers/**"
+      - "experiments/reliability-benchmarks/examples/**"
       - ".github/workflows/coverage.yaml"
+      - "mise.toml"
+      - "mise.lock"
   workflow_dispatch:
 
 permissions:
@@ -34,16 +44,16 @@ jobs:
           - os: windows-latest
             os_flag: windows
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
     env:
-      REPORT_DIR: reproductions/tiny-training-mit/modules/zig-te-train1/coverage
+      HARBOUR_REPORTS: reproductions/harbour-fl/coverage
+      TINY_REPORTS: reproductions/tiny-training-mit/modules/zig-te-train1/coverage
     defaults:
       run:
         shell: bash
-        working-directory: reproductions/tiny-training-mit
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,8 +61,11 @@ jobs:
 
       - uses: jdx/mise-action@v5
         with:
-          working_directory: reproductions/tiny-training-mit
-          install_args: zig python uv node
+          install: false
+
+      - name: Install Tiny Training tools
+        working-directory: reproductions/tiny-training-mit
+        run: mise install zig python uv node
 
       - name: Install Linux coverage collector
         if: runner.os == 'Linux'
@@ -79,80 +92,163 @@ jobs:
           }
           "LLVM_BIN=$llvm" >> $env:GITHUB_ENV
 
-      - name: Install Python test dependencies
+      - name: Install Tiny Training Python test dependencies
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/tiny-training-mit
         run: mise exec -- uv sync --frozen --python python --group test
 
       - name: Test Python helpers and collect coverage
         if: ${{ !cancelled() }}
+        working-directory: reproductions/tiny-training-mit
         run: mise run coverage:python
 
       - name: Test JavaScript host and worker and collect coverage
         if: ${{ !cancelled() }}
+        working-directory: reproductions/tiny-training-mit
         run: mise run coverage:js
 
       - name: Test C bridge and collect coverage
         if: ${{ !cancelled() }}
+        working-directory: reproductions/tiny-training-mit
         run: mise run coverage:c
 
       - name: Test Zig agent and collect coverage
         if: ${{ !cancelled() && runner.os != 'Windows' }}
+        working-directory: reproductions/tiny-training-mit
         run: mise run coverage:zig
 
       - name: Test Zig agent on Windows
         if: ${{ !cancelled() && runner.os == 'Windows' }}
+        working-directory: reproductions/tiny-training-mit
         run: mise run test:zig
 
-      - name: Upload coverage artifact
+      - name: Upload Tiny Training coverage artifacts
         if: >-
-          ${{ !cancelled() && hashFiles(format('{0}/*.xml', env.REPORT_DIR),
-          format('{0}/*.lcov', env.REPORT_DIR)) != '' }}
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/*.xml', env.TINY_REPORTS),
+          format('{0}/*.lcov', env.TINY_REPORTS)) != '' }}
         uses: actions/upload-artifact@v6
         with:
           name: tiny-training-mit-coverage-${{ matrix.os_flag }}
           path: |
-            ${{ env.REPORT_DIR }}/*.xml
-            ${{ env.REPORT_DIR }}/*.lcov
+            ${{ env.TINY_REPORTS }}/*.xml
+            ${{ env.TINY_REPORTS }}/*.lcov
 
       - name: Upload Zig coverage to Codecov
-        if: ${{ !cancelled() && hashFiles(format('{0}/cobertura.xml', env.REPORT_DIR)) != '' }}
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/cobertura.xml', env.TINY_REPORTS)) != '' }}
         uses: codecov/codecov-action@v7
         with:
           use_oidc: true
-          files: ${{ env.REPORT_DIR }}/cobertura.xml
+          files: ${{ env.TINY_REPORTS }}/cobertura.xml
           disable_search: true
           plugins: noop
-          flags: zig,${{ matrix.os_flag }},zig-${{ matrix.os_flag }}
+          flags: tiny-training-mit,zig,${{ matrix.os_flag }},zig-${{ matrix.os_flag }}
           fail_ci_if_error: true
 
       - name: Upload Python coverage to Codecov
-        if: ${{ !cancelled() && hashFiles(format('{0}/python.xml', env.REPORT_DIR)) != '' }}
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/python.xml', env.TINY_REPORTS)) != '' }}
         uses: codecov/codecov-action@v7
         with:
           use_oidc: true
-          files: ${{ env.REPORT_DIR }}/python.xml
+          files: ${{ env.TINY_REPORTS }}/python.xml
           disable_search: true
           plugins: noop
-          flags: python,${{ matrix.os_flag }},python-${{ matrix.os_flag }}
+          flags: tiny-training-mit,python,${{ matrix.os_flag }},python-${{ matrix.os_flag }}
           fail_ci_if_error: true
 
       - name: Upload JavaScript coverage to Codecov
-        if: ${{ !cancelled() && hashFiles(format('{0}/javascript.lcov', env.REPORT_DIR)) != '' }}
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/javascript.lcov', env.TINY_REPORTS)) != '' }}
         uses: codecov/codecov-action@v7
         with:
           use_oidc: true
-          files: ${{ env.REPORT_DIR }}/javascript.lcov
+          files: ${{ env.TINY_REPORTS }}/javascript.lcov
           disable_search: true
           plugins: noop
-          flags: js,${{ matrix.os_flag }},js-${{ matrix.os_flag }}
+          flags: tiny-training-mit,js,${{ matrix.os_flag }},js-${{ matrix.os_flag }}
           fail_ci_if_error: true
 
       - name: Upload C coverage to Codecov
-        if: ${{ !cancelled() && hashFiles(format('{0}/c.lcov', env.REPORT_DIR)) != '' }}
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/c.lcov', env.TINY_REPORTS)) != '' }}
         uses: codecov/codecov-action@v7
         with:
           use_oidc: true
-          files: ${{ env.REPORT_DIR }}/c.lcov
+          files: ${{ env.TINY_REPORTS }}/c.lcov
           disable_search: true
           plugins: noop
-          flags: c,${{ matrix.os_flag }},c-${{ matrix.os_flag }}
+          flags: tiny-training-mit,c,${{ matrix.os_flag }},c-${{ matrix.os_flag }}
+          fail_ci_if_error: true
+
+      - name: Install Harbour-FL tools
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        run: mise install python uv node
+
+      - name: Install Harbour-FL test dependencies
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/reproductions/harbour-fl/coverage/.venv
+        run: mise exec -- uv sync --frozen --project tests --python python --group test
+
+      - name: Collect Harbour-FL Python coverage
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        env:
+          HARBOUR_FL_DEVICE: cpu
+          HARBOUR_FL_DETECTOR_ENABLED: "false"
+          HARBOUR_FL_READINESS_FILE: ""
+          PYTHONUTF8: "1"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: mise run coverage:python
+
+      - name: Collect Harbour-FL JavaScript coverage
+        if: ${{ !cancelled() }}
+        working-directory: reproductions/harbour-fl
+        run: mise run coverage:js
+
+      - name: Upload Harbour-FL coverage artifacts
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/*.xml', env.HARBOUR_REPORTS),
+          format('{0}/*.lcov', env.HARBOUR_REPORTS)) != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: harbour-fl-coverage-${{ matrix.os_flag }}
+          path: |
+            ${{ env.HARBOUR_REPORTS }}/*.xml
+            ${{ env.HARBOUR_REPORTS }}/*.lcov
+
+      - name: Upload Harbour-FL Python coverage to Codecov
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/python.xml', env.HARBOUR_REPORTS)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.HARBOUR_REPORTS }}/python.xml
+          disable_search: true
+          plugins: noop
+          flags: harbour-fl,harbour-fl-python,python,${{ matrix.os_flag }},harbour-fl-python-${{ matrix.os_flag }}
+          fail_ci_if_error: true
+
+      - name: Upload Harbour-FL JavaScript coverage to Codecov
+        if: >-
+          ${{ !cancelled() &&
+          hashFiles(format('{0}/javascript.lcov', env.HARBOUR_REPORTS)) != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: ${{ env.HARBOUR_REPORTS }}/javascript.lcov
+          disable_search: true
+          plugins: noop
+          flags: harbour-fl,harbour-fl-js,js,${{ matrix.os_flag }},harbour-fl-js-${{ matrix.os_flag }}
           fail_ci_if_error: true

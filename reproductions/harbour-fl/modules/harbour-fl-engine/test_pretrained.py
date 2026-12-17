@@ -36,6 +36,21 @@ class PretrainedTests(unittest.TestCase):
         self.environment.start()
         self.addCleanup(self.environment.stop)
 
+    def test_legacy_windows_manifest_key_still_requires_matching_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = prepared(directory)
+            manifest = root / "clients/vessel_1/train_manifest.csv"
+            info = pretrained_data.metadata(root)
+            del info["fingerprint"]
+            info["files"][r"clients\vessel_1\train_manifest.csv"] = info["files"].pop(str(manifest.relative_to(root)))
+            info["fingerprint"] = digest(info)
+            save(root / "preparation.json", info)
+
+            self.assertEqual(len(pretrained_data.load_rows(root, manifest)), 2)
+            manifest.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "prepared partition manifest changed"):
+                pretrained_data.load_rows(root, manifest)
+
     def test_assets_fail_closed_and_import_requires_recorded_hashes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

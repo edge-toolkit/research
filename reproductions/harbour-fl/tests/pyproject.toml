@@ -1,0 +1,20 @@
+[project]
+name = "harbour-fl-tests"
+requires-python = ">=3.11"
+version = "0.1.0"
+
+[dependency-groups]
+# Declaring Torch here makes uv apply the test-only sources below; the application supplies the version constraints.
+test = ["coverage>=7.6", "et-experiment-runtime", "et-harbour-fl", "pyyaml>=6", "torch", "torchvision"]
+
+[tool.uv.sources]
+et-experiment-runtime = { path = "../../../experiments/reliability-benchmarks/controllers", editable = true }
+et-harbour-fl = { path = "..", editable = true }
+# CPU wheels are confined to this test project; application installs retain their accelerator selection.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+explicit = true
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
