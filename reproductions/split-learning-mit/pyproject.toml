@@ -1,0 +1,37 @@
+[project]
+name = "split-learning-mit-tests"
+requires-python = ">=3.11"
+version = "0.1.0"
+
+[dependency-groups]
+# The server's requirements.txt dependencies, plus coverage and the image fixtures' direct dependency.
+test = [
+  "bitarray",
+  "coverage>=7.6",
+  "datasets",
+  "lightning",
+  "numpy",
+  "onnx",
+  "pillow",
+  "pydantic",
+  "torch",
+  "torchvision",
+]
+
+[tool.uv.sources]
+# This project is only for tests; setup:python retains the application's requirements.txt installation.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+explicit = true
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+
+[tool.coverage.run]
+branch = true
+data_file = "coverage/.coverage"
+source = ["modules/split-learning-server/pkg"]
+
+[tool.coverage.xml]
+output = "coverage/python.xml"
